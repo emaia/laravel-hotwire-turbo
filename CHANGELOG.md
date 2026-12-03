@@ -2,6 +2,17 @@
 
 All notable changes to `laravel-hotwire-turbo` will be documented in this file.
 
+## 0.14.0 - 2026-12-03
+
+<!-- Release notes generated using configuration in .github/release.yml at b06ad02e0a81f185ab5b4fe5ac938040b7b009c1 -->
+
+### What's Changed
+#### Added
+* Apply the validation redirect to failures after FormRequest validation by @emaia in https://github.com/emaia/laravel-hotwire-turbo/pull/30
+
+
+**Full Changelog**: https://github.com/emaia/laravel-hotwire-turbo/compare/0.13.0...0.14.0
+
 ## 0.13.0 - 2026-11-26
 
 <!-- Release notes generated using configuration in .github/release.yml at 72e1e7643adfab489e0fd22df1981b939b6135e9 -->
