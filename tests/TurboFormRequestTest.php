@@ -3,6 +3,7 @@
 use Emaia\LaravelHotwireTurbo\Http\Requests\TurboFormRequest;
 use Emaia\LaravelHotwireTurbo\Testing\InteractsWithTurbo;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 
 uses(InteractsWithTurbo::class);
 
@@ -172,4 +173,90 @@ it('accepts full URLs as entries in turbo.trusted_redirect_hosts config', functi
         ]);
 
     $response->assertRedirect('https://staging.example.com/profile');
+});
+
+class VersionedProfileUpdateRequest extends TurboFormRequest
+{
+    protected $redirect = '/profile/edit';
+
+    protected $errorBag = 'profile';
+
+    public function rules(): array
+    {
+        return [];
+    }
+}
+
+function staleVersionException(): ValidationException
+{
+    return ValidationException::withMessages([
+        'version' => 'The record was changed by someone else.',
+    ]);
+}
+
+describe('withValidationRedirect', function () {
+    beforeEach(function () {
+        Route::post('/versioned-profile', function (VersionedProfileUpdateRequest $request) {
+            throw $request->withValidationRedirect(staleVersionException());
+        });
+
+        Route::post('/versioned-profile/explicit', function (VersionedProfileUpdateRequest $request) {
+            throw $request->withValidationRedirect(
+                staleVersionException()->redirectTo('/conflicts')->errorBag('conflicts')
+            );
+        });
+    });
+
+    it('redirects to the _turbo_frame_src input inside a turbo frame', function () {
+        $response = $this->fromTurboFrame('profile-form')
+            ->post('/versioned-profile', ['_turbo_frame_src' => '/profile/frame']);
+
+        $response->assertRedirect('/profile/frame');
+        $response->assertSessionHasErrors('version', errorBag: 'profile');
+    });
+
+    it('redirects to the X-Turbo-Frame-Src header inside a turbo frame', function () {
+        $response = $this->fromTurboFrame('profile-form')
+            ->withHeader('X-Turbo-Frame-Src', '/profile/frame?tab=header')
+            ->post('/versioned-profile');
+
+        $response->assertRedirect('/profile/frame?tab=header');
+    });
+
+    it('falls back to the session previous url inside a turbo frame', function () {
+        session()->setPreviousUrl(url('/dashboard'));
+
+        $response = $this->fromTurboFrame('profile-form')
+            ->post('/versioned-profile');
+
+        $response->assertRedirect('/dashboard');
+    });
+
+    it('throws RuntimeException when a turbo frame has no safe source', function () {
+        $this->withoutExceptionHandling();
+        session()->setPreviousUrl('');
+
+        $this->expectException(RuntimeException::class);
+
+        $this->fromTurboFrame('profile-form')
+            ->withHeader('X-Turbo-Frame-Src', 'javascript:alert(1)')
+            ->post('/versioned-profile');
+    });
+
+    it('uses the request redirect url outside a turbo frame', function () {
+        $response = $this->post('/versioned-profile');
+
+        $response->assertRedirect('/profile/edit');
+        $response->assertSessionHasErrors('version', errorBag: 'profile');
+    });
+
+    it('keeps a redirect and error bag already set on the exception', function () {
+        session()->setPreviousUrl('');
+
+        $response = $this->fromTurboFrame('profile-form')
+            ->post('/versioned-profile/explicit');
+
+        $response->assertRedirect('/conflicts');
+        $response->assertSessionHasErrors('version', errorBag: 'conflicts');
+    });
 });

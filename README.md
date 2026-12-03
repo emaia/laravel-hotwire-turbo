@@ -570,6 +570,38 @@ If no safe source URL can be resolved, `TurboFormRequest` throws a `RuntimeExcep
 asking the developer to add `@turboFrameSrc`. Invalid sources no longer redirect to
 `/`, because that response usually cannot repopulate the requesting frame.
 
+#### Failures After Validation
+
+Some failures only surface after the rules pass, such as an optimistic lock on a
+stale version or a state transition that is no longer allowed. Pass the
+`ValidationException` through `withValidationRedirect()` so it lands where a failed
+`rules()` would:
+
+```php
+public function update(UpdateOrderRequest $request, Order $order, UpdateOrder $action)
+{
+    try {
+        $action->handle($order, $request->validated());
+    } catch (ValidationException $exception) {
+        throw $request->withValidationRedirect($exception);
+    }
+
+    return redirect()->route('orders.show', $order);
+}
+```
+
+- Inside a Turbo Frame, the redirect follows the priority above, including the
+  session fallback and the `RuntimeException` when no safe source exists. Falling
+  back to another URL would render a page without the requesting frame.
+- Outside a Turbo Frame, it uses the request's `getRedirectUrl()`, so `$redirect`,
+  `$redirectRoute`, `$redirectAction` or an overridden method apply to these
+  failures as well.
+- A redirect already set on the exception with `redirectTo()` is kept, and no
+  frame source is resolved.
+- The request's `$errorBag` replaces the exception's `default` bag so the form
+  shows these errors next to its validation errors. A bag set explicitly with
+  `errorBag()` is kept.
+
 ### Blade Components
 
 #### Turbo Stream
