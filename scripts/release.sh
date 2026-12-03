@@ -110,7 +110,7 @@ awk -v entry="$entry" '
 mv "$work/CHANGELOG.md" CHANGELOG.md
 
 git add CHANGELOG.md
-git commit --quiet -m "Release $version"
+git commit --quiet -m "Update CHANGELOG"
 git tag -a "$version" -m "$version"
 
 if ! git push --atomic origin main "refs/tags/$version"; then
