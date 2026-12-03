@@ -11,12 +11,16 @@ use RuntimeException;
 class TurboFormRequest extends FormRequest
 {
     /**
-     * Apply the validation redirect and error bag without overriding values the exception already set.
+     * Apply the validation redirect and error bag without overriding a response, redirect or bag already set.
      *
      * @throws RuntimeException When a Turbo Frame request has no safe source URL.
      */
     public function withValidationRedirect(ValidationException $exception): ValidationException
     {
+        if ($exception->response !== null) {
+            return $exception;
+        }
+
         if ($exception->redirectTo === null) {
             $exception->redirectTo($this->validationRedirectUrl());
         }
@@ -33,9 +37,9 @@ class TurboFormRequest extends FormRequest
     {
         $exception = $validator->getException();
 
-        throw $this->withValidationRedirect(
-            (new $exception($validator))->errorBag($this->errorBag)
-        );
+        throw (new $exception($validator))
+            ->errorBag($this->errorBag)
+            ->redirectTo($this->validationRedirectUrl());
     }
 
     /** Route the frame source through getRedirectUrl() to keep subclass overrides working. */

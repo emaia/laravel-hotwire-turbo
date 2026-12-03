@@ -2,6 +2,7 @@
 
 use Emaia\LaravelHotwireTurbo\Http\Requests\TurboFormRequest;
 use Emaia\LaravelHotwireTurbo\Testing\InteractsWithTurbo;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 
@@ -187,6 +188,52 @@ class VersionedProfileUpdateRequest extends TurboFormRequest
     }
 }
 
+class PresetRedirectValidationException extends ValidationException
+{
+    public function __construct($validator, $response = null, $errorBag = 'default')
+    {
+        parent::__construct($validator, $response, $errorBag);
+
+        $this->redirectTo('/preset');
+    }
+}
+
+class CustomExceptionProfileUpdateRequest extends TurboFormRequest
+{
+    protected $redirect = '/profile/edit';
+
+    public function rules(): array
+    {
+        return ['name' => 'required'];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->setException(PresetRedirectValidationException::class);
+    }
+}
+
+describe('failedValidation with a custom exception', function () {
+    beforeEach(function () {
+        Route::post('/custom-exception-profile', function (CustomExceptionProfileUpdateRequest $request) {
+            // Validation failed, never reached
+        });
+    });
+
+    it('prefers the frame source over the redirect set by the exception', function () {
+        $response = $this->fromTurboFrame('profile-form')
+            ->post('/custom-exception-profile', ['_turbo_frame_src' => '/profile/frame']);
+
+        $response->assertRedirect('/profile/frame');
+    });
+
+    it('prefers the request redirect over the redirect set by the exception', function () {
+        $response = $this->post('/custom-exception-profile');
+
+        $response->assertRedirect('/profile/edit');
+    });
+});
+
 function staleVersionException(): ValidationException
 {
     return ValidationException::withMessages([
@@ -204,6 +251,13 @@ describe('withValidationRedirect', function () {
             throw $request->withValidationRedirect(
                 staleVersionException()->redirectTo('/conflicts')->errorBag('conflicts')
             );
+        });
+
+        Route::post('/versioned-profile/response', function (VersionedProfileUpdateRequest $request) {
+            $exception = staleVersionException();
+            $exception->response = response('<turbo-frame id="profile-form">Stale</turbo-frame>', 422);
+
+            throw $request->withValidationRedirect($exception);
         });
     });
 
@@ -258,5 +312,15 @@ describe('withValidationRedirect', function () {
 
         $response->assertRedirect('/conflicts');
         $response->assertSessionHasErrors('version', errorBag: 'conflicts');
+    });
+
+    it('returns an exception with a response untouched', function () {
+        session()->setPreviousUrl('');
+
+        $response = $this->fromTurboFrame('profile-form')
+            ->post('/versioned-profile/response');
+
+        $response->assertStatus(422);
+        $response->assertSee('Stale');
     });
 });

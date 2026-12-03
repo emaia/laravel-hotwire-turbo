@@ -597,7 +597,8 @@ public function update(UpdateOrderRequest $request, Order $order, UpdateOrder $a
   `$redirectRoute`, `$redirectAction` or an overridden method apply to these
   failures as well.
 - A redirect already set on the exception with `redirectTo()` is kept, and no
-  frame source is resolved.
+  frame source is resolved. An exception that carries its own `response` is
+  returned untouched, since Laravel sends that response as is.
 - The request's `$errorBag` replaces the exception's `default` bag so the form
   shows these errors next to its validation errors. A bag set explicitly with
   `errorBag()` is kept.
